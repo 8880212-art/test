@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>円形カウントダウンタイマー</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for audio synth alerts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .timer-digits {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* smooth ring animation */
+        .progress-ring__circle {
+            transition: stroke-dashoffset 0.3s ease-in-out, stroke 0.3s ease;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+        /* Pulsing animation when running */
+        @keyframes pulse-subtle {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+        .timer-running {
+            animation: pulse-subtle 3s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 selection:bg-indigo-500 selection:text-white">
+
+    <div class="w-full max-w-md bg-slate-800/80 backdrop-blur-md p-6 sm:p-8 rounded-3xl shadow-2xl border border-slate-700/50 flex flex-col items-center">
+        <!-- ヘッダー -->
+        <h1 class="text-2xl font-bold text-center text-slate-200 mb-6 tracking-wide flex items-center gap-2">
+            <svg class="w-7 h-7 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            カウントダウンタイマー
+        </h1>
+
+        <!-- タイマー表示セクション（円形プログレス） -->
+        <div class="relative w-64 h-64 sm:w-72 sm:h-72 my-2 flex items-center justify-center">
+            <svg class="w-full h-full" viewBox="0 0 220 220">
+                <!-- 背景リング -->
+                <circle
+                    class="text-slate-700"
+                    stroke-width="12"
+                    stroke="currentColor"
+                    fill="transparent"
+                    r="90"
+                    cx="110"
+                    cy="110"
+                />
+                <!-- 残り時間リング -->
+                <circle
+                    id="progress-circle"
+                    class="progress-ring__circle text-indigo-500"
+                    stroke-width="12"
+                    stroke-dasharray="565.48" /* 2 * PI * 90 */
+                    stroke-dashoffset="0"
+                    stroke-linecap="round"
+                    stroke="currentColor"
+                    fill="transparent"
+                    r="90"
+                    cx="110"
+                    cy="110"
+                />
+            </svg>
+            
+            <!-- 中央の数値テキスト -->
+            <div id="timer-display-container" class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span id="time-display" class="timer-digits text-4xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-md">
+                    01:00
+                </span>
+                <span id="status-label" class="text-xs sm:text-sm text-slate-400 mt-2 font-medium">
+                    準備完了
+                </span>
+            </div>
+        </div>
+
+        <!-- コントロールボタン (スタート / パーズ / リセット) -->
+        <div class="flex items-center gap-4 my-6 w-full justify-center">
+            <button id="start-btn" onclick="toggleTimer()" class="flex-1 max-w-[140px] bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-2xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 text-lg">
+                <svg id="start-icon" class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+                <span id="start-btn-text">スタート</span>
+            </button>
+            <button id="reset-btn" onclick="resetTimer()" class="bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-slate-200 font-semibold p-3 sm:px-5 rounded-2xl border border-slate-600 transition-all flex items-center justify-center">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- クイック時間選択ボタン -->
+        <div class="w-full">
+            <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wider text-center">時間を選択</label>
+            <div class="grid grid-cols-3 gap-2 sm:gap-2.5">
+                <button onclick="setPresetTime(30)" class="preset-btn bg-slate-700/60 hover:bg-indigo-600/40 hover:border-indigo-400 border border-slate-600 text-slate-200 font-medium py-2 rounded-xl text-sm transition-all">30秒</button>
+                <button onclick="setPresetTime(60)" class="preset-btn bg-slate-700/60 hover:bg-indigo-600/40 hover:border-indigo-400 border border-slate-600 text-slate-200 font-medium py-2 rounded-xl text-sm transition-all active-preset">1分</button>
+                <button onclick="setPresetTime(180)" class="preset-btn bg-slate-700/60 hover:bg-indigo-600/40 hover:border-indigo-400 border border-slate-600 text-slate-200 font-medium py-2 rounded-xl text-sm transition-all">3分</button>
+                <button onclick="setPresetTime(300)" class="preset-btn bg-slate-700/60 hover:bg-indigo-600/40 hover:border-indigo-400 border border-slate-600 text-slate-200 font-medium py-2 rounded-xl text-sm transition-all">5分</button>
+                <button onclick="setPresetTime(420)" class="preset-btn bg-slate-700/60 hover:bg-indigo-600/40 hover:border-indigo-400 border border-slate-600 text-slate-200 font-medium py-2 rounded-xl text-sm transition-all">7分</button>
+                <button onclick="setPresetTime(600)" class="preset-btn bg-slate-700/60 hover:bg-indigo-600/40 hover:border-indigo-400 border border-slate-600 text-slate-200 font-medium py-2 rounded-xl text-sm transition-all">10分</button>
+            </div>
+        </div>
+
+        <!-- カスタム時間入力 -->
+        <div class="w-full mt-5 pt-4 border-t border-slate-700/60 flex items-center justify-between gap-3">
+            <label for="custom-minutes" class="text-xs font-semibold text-slate-400 uppercase tracking-wider">カスタム設定:</label>
+            <div class="flex items-center gap-2">
+                <input type="number" id="custom-minutes" min="1" max="180" placeholder="分" class="w-16 bg-slate-900 border border-slate-600 rounded-lg px-2.5 py-1 text-center text-sm font-semibold text-white focus:outline-none focus:border-indigo-500">
+                <span class="text-xs text-slate-400">分</span>
+                <button onclick="applyCustomTime()" class="bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all">
+                    設定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通知・メッセージモーダル（Alert代替） -->
+    <div id="notification-toast" class="fixed bottom-6 bg-emerald-500 text-slate-900 px-6 py-3 rounded-2xl shadow-xl font-bold transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-2">
+        <svg class="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+        </svg>
+        <span id="notification-message">時間になりました！</span>
+    </div>
+
+    <script>
+        // タイマー変数
+        let totalTime = 60; // デフォルト 60秒 (1分)
+        let timeRemaining = 60;
+        let timerInterval = null;
+        let isRunning = false;
+
+        // DOM要素
+        const circle = document.getElementById('progress-circle');
+        const timeDisplay = document.getElementById('time-display');
+        const statusLabel = document.getElementById('status-label');
+        const startBtn = document.getElementById('start-btn');
+        const startBtnText = document.getElementById('start-btn-text');
+        const startIcon = document.getElementById('start-icon');
+        const timerContainer = document.getElementById('timer-display-container');
+
+        // 円周計算 (r=90, C = 2 * PI * 90 ≈ 565.48)
+        const radius = circle.r.baseVal.value;
+        const circumference = 2 * Math.PI * radius;
+        circle.style.strokeDasharray = `${circumference} ${circumference}`;
+
+        // 初期描画
+        updateDisplay();
+
+        // presetボタンのスタイル初期設定
+        highlightPresetButton(60);
+
+        /**
+         * 時間表示と円形プログレスバーを更新
+         */
+        function updateDisplay() {
+            // 分と秒に計算
+            const minutes = Math.floor(timeRemaining / 60);
+            const seconds = timeRemaining % 60;
+
+            // 00:00 フォーマット
+            timeDisplay.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+            // プログレスバーの更新
+            const progress = timeRemaining / totalTime;
+            const offset = circumference - (progress * circumference);
+            circle.style.strokeDashoffset = offset;
+
+            // 残り時間による色の変更
+            if (progress <= 0.15) {
+                circle.setAttribute('class', 'progress-ring__circle text-rose-500');
+            } else if (progress <= 0.4) {
+                circle.setAttribute('class', 'progress-ring__circle text-amber-400');
+            } else {
+                circle.setAttribute('class', 'progress-ring__circle text-indigo-500');
+            }
+        }
+
+        /**
+         * スタート/一時停止の切り替え
+         */
+        function toggleTimer() {
+            // Tone.jsのオーディオコンテキスト起動
+            if (Tone.context.state !== 'running') {
+                Tone.start();
+            }
+
+            if (isRunning) {
+                pauseTimer();
+            } else {
+                startTimer();
+            }
+        }
+
+        /**
+         * タイマー開始
+         */
+        function startTimer() {
+            if (timeRemaining <= 0) return;
+
+            isRunning = true;
+            statusLabel.textContent = "計測中...";
+            statusLabel.className = "text-xs sm:text-sm text-indigo-400 font-medium";
+            timerContainer.classList.add('timer-running');
+
+            // ボタン表示を「一時停止」に変更
+            startBtnText.textContent = "一時停止";
+            startBtn.className = startBtn.className.replace('bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30', 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30');
+            startIcon.innerHTML = `<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>`;
+
+            timerInterval = setInterval(() => {
+                timeRemaining--;
+                updateDisplay();
+
+                if (timeRemaining <= 0) {
+                    completeTimer();
+                }
+            }, 1000);
+        }
+
+        /**
+         * タイマー一時停止
+         */
+        function pauseTimer() {
+            isRunning = false;
+            clearInterval(timerInterval);
+            statusLabel.textContent = "一時停止中";
+            statusLabel.className = "text-xs sm:text-sm text-amber-400 font-medium";
+            timerContainer.classList.remove('timer-running');
+
+            // ボタン表示を「再開」に変更
+            startBtnText.textContent = "再開";
+            startBtn.className = startBtn.className.replace('bg-amber-600 hover:bg-amber-500 shadow-amber-600/30', 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30');
+            startIcon.innerHTML = `<path d="M8 5v14l11-7z"/>`;
+        }
+
+        /**
+         * タイマーリセット
+         */
+        function resetTimer() {
+            pauseTimer();
+            timeRemaining = totalTime;
+            statusLabel.textContent = "準備完了";
+            statusLabel.className = "text-xs sm:text-sm text-slate-400 font-medium";
+            startBtnText.textContent = "スタート";
+            updateDisplay();
+        }
+
+        /**
+         * タイマー完了時の処理
+         */
+        function completeTimer() {
+            pauseTimer();
+            statusLabel.textContent = "時間終了！";
+            statusLabel.className = "text-xs sm:text-sm text-rose-400 font-bold animate-bounce";
+            
+            // 通知サウンドの再生（Tone.js）
+            playAlarmSound();
+
+            // トースト通知を表示
+            showNotification("時間になりました！");
+        }
+
+        /**
+         * Tone.jsを使ったアラーム音再生
+         */
+        function playAlarmSound() {
+            try {
+                const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                const now = Tone.now();
+                
+                // チャイム音（ド・ミ・ソ・ド）
+                synth.triggerAttackRelease("C5", "8n", now);
+                synth.triggerAttackRelease("E5", "8n", now + 0.15);
+                synth.triggerAttackRelease("G5", "8n", now + 0.3);
+                synth.triggerAttackRelease("C6", "4n", now + 0.45);
+            } catch (e) {
+                console.log("Audio playback error", e);
+            }
+        }
+
+        /**
+         * プリセットボタンからの時間設定
+         */
+        function setPresetTime(seconds) {
+            totalTime = seconds;
+            timeRemaining = seconds;
+            highlightPresetButton(seconds);
+            resetTimer();
+        }
+
+        /**
+         * 選択中プリセットボタンのハイライト処理
+         */
+        function highlightPresetButton(seconds) {
+            const buttons = document.querySelectorAll('.preset-btn');
+            buttons.forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'border-indigo-400', 'text-white');
+                btn.classList.add('bg-slate-700/60', 'border-slate-600', 'text-slate-200');
+            });
+
+            // 該当するボタンを探して強調
+            const presetMap = { 30: "30秒", 60: "1分", 180: "3分", 300: "5分", 420: "7分", 600: "10分" };
+            if (presetMap[seconds]) {
+                buttons.forEach(btn => {
+                    if (btn.textContent.trim() === presetMap[seconds]) {
+                        btn.classList.remove('bg-slate-700/60', 'border-slate-600', 'text-slate-200');
+                        btn.classList.add('bg-indigo-600', 'border-indigo-400', 'text-white');
+                    }
+                });
+            }
+        }
+
+        /**
+         * カスタム分数の適用
+         */
+        function applyCustomTime() {
+            const input = document.getElementById('custom-minutes');
+            const minutes = parseInt(input.value, 10);
+
+            if (isNaN(minutes) || minutes <= 0) {
+                showNotification("有効な分数を入力してください");
+                return;
+            }
+
+            // プリセットボタン選択状態をクリア
+            const buttons = document.querySelectorAll('.preset-btn');
+            buttons.forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'border-indigo-400', 'text-white');
+                btn.classList.add('bg-slate-700/60', 'border-slate-600', 'text-slate-200');
+            });
+
+            setPresetTime(minutes * 60);
+            showNotification(`${minutes}分に設定しました`);
+        }
+
+        /**
+         * トースト通知メッセージ表示
+         */
+        function showNotification(msg) {
+            const toast = document.getElementById('notification-toast');
+            const toastMsg = document.getElementById('notification-message');
+            
+            toastMsg.textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
