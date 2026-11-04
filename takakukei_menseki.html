@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多角形と対角線の図形探究ツール</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .grid-bg {
+            background-color: #f8fafc;
+        }
+        canvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="bg-indigo-600 text-white p-4 shadow-md flex justify-between items-center">
+        <h1 class="text-xl font-bold flex items-center gap-2">
+            <i class="fa-solid fa-shapes"></i> 多角形と対角線の図形探究ツール
+        </h1>
+        <div class="text-xs bg-indigo-700 px-3 py-1.5 rounded-full font-medium">
+            台形・平行四辺形・三角形の面積探究
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <div class="flex-1 flex flex-col md:flex-row overflow-hidden p-4 gap-4">
+        
+        <!-- サイドバー：コントロールパネル -->
+        <div class="w-full md:w-80 bg-white rounded-2xl shadow-sm p-4 flex flex-col gap-4 overflow-y-auto">
+            
+            <!-- ステップ・モード切り替え -->
+            <div class="border-b pb-3">
+                <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2">1. 操作モード</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="mode-draw" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold transition hover:bg-indigo-100">
+                        <i class="fa-solid fa-pen-ruler"></i> 頂点を打つ
+                    </button>
+                    <button id="mode-select" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold transition hover:bg-slate-50">
+                        <i class="fa-solid fa-hand"></i> 移動・変形
+                    </button>
+                </div>
+            </div>
+
+            <!-- 元に戻す（Undo）コントロール -->
+            <div class="border-b pb-3">
+                <button id="btn-undo" class="w-full py-2 px-3 bg-amber-500 text-white rounded-xl font-bold hover:bg-amber-600 transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm" disabled>
+                    <i class="fa-solid fa-rotate-left"></i> 元に戻す (最大5回)
+                </button>
+            </div>
+
+            <!-- 多角形作成アクション -->
+            <div id="draw-controls" class="border-b pb-3">
+                <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2">2. 多角形の作成</h2>
+                <p class="text-xs text-slate-500 mb-3">方眼の交点をクリックして頂点を追加します（3個以上）。最初の頂点を押すと図形が閉じます。</p>
+                <div class="flex gap-2">
+                    <button id="btn-close-polygon" class="flex-1 py-2 px-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+                        <i class="fa-solid fa-vector-square"></i> 図形を閉じる
+                    </button>
+                    <button id="btn-cancel-draw" class="py-2 px-3 bg-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-300 transition">
+                        やり直し
+                    </button>
+                </div>
+            </div>
+
+            <!-- 図形操作・対角線追加 -->
+            <div id="shape-controls" class="border-b pb-3">
+                <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2">3. 選択中図形の操作</h2>
+                
+                <div class="flex flex-col gap-2">
+                    <!-- 対角線モード切替 -->
+                    <button id="btn-toggle-diagonal" class="w-full py-2.5 px-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold hover:bg-rose-100 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-scissors"></i> 対角線を引いて分割 (赤色)
+                    </button>
+
+                    <!-- 図形操作ボタン -->
+                    <div class="grid grid-cols-2 gap-2 mt-1">
+                        <button id="btn-flip" class="py-2 px-3 bg-sky-50 border border-sky-200 text-sky-700 rounded-xl font-bold hover:bg-sky-100 transition flex items-center justify-center gap-1.5 text-sm">
+                            <i class="fa-solid fa-arrows-left-right"></i> 左右反転
+                        </button>
+                        <button id="btn-duplicate" class="py-2 px-3 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl font-bold hover:bg-amber-100 transition flex items-center justify-center gap-1.5 text-sm">
+                            <i class="fa-solid fa-copy"></i> 複製する
+                        </button>
+                    </div>
+
+                    <!-- 回転コントロール -->
+                    <div class="mt-2">
+                        <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                            <span>回転角度</span>
+                            <span id="rotation-val">0°</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="range" id="rotation-slider" min="0" max="360" value="0" step="5" class="w-full accent-indigo-600">
+                            <button id="btn-rotate-90" class="px-2 py-1 bg-slate-200 text-slate-700 rounded text-xs font-bold hover:bg-slate-300">
+                                +90°
+                            </button>
+                        </div>
+                    </div>
+
+                    <button id="btn-delete-shape" class="w-full py-2 px-3 border border-red-200 text-red-600 rounded-xl font-medium hover:bg-red-50 transition text-sm mt-1">
+                        <i class="fa-solid fa-trash-can"></i> この図形を削除
+                    </button>
+                </div>
+            </div>
+
+            <!-- ガイド・解説ヒント -->
+            <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3">
+                <h3 class="text-xs font-bold text-indigo-900 flex items-center gap-1 mb-1">
+                    <i class="fa-solid fa-lightbulb text-amber-500"></i> 探究のヒント
+                </h3>
+                <ul class="text-xs text-indigo-950 space-y-1 list-disc list-inside">
+                    <li>平行四辺形に対角線を1本引くと、合同な2つの**三角形に分割**されます。</li>
+                    <li>分割された図形をドラッグするとグリッド交点にピタッと吸い付きます。</li>
+                </ul>
+            </div>
+
+            <!-- 全消去 -->
+            <div class="mt-auto pt-2">
+                <button id="btn-clear-all" class="w-full py-2 px-3 bg-slate-100 text-slate-500 rounded-xl font-medium hover:bg-slate-200 hover:text-slate-700 transition text-sm">
+                    すべての図形をクリア
+                </button>
+            </div>
+        </div>
+
+        <!-- キャンバスエリア -->
+        <div class="flex-1 bg-white rounded-2xl shadow-sm overflow-hidden flex flex-col relative">
+            
+            <!-- キャンバス上の状態インフォメーション -->
+            <div id="status-bar" class="absolute top-3 left-3 bg-white/90 backdrop-blur border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm z-10">
+                交点をクリックして頂点を追加してください。
+            </div>
+
+            <!-- 対角線モード通知バー -->
+            <div id="diagonal-banner" class="hidden absolute top-3 right-3 bg-rose-500 text-white rounded-lg px-3 py-1.5 text-xs font-bold shadow-md z-10 flex items-center gap-2">
+                <span>対角線モード：2つの頂点を選択して分割します</span>
+                <button id="btn-cancel-diagonal" class="bg-rose-700 hover:bg-rose-800 rounded px-1.5 py-0.5 text-xs">キャンセル</button>
+            </div>
+
+            <!-- 描画キャンバス -->
+            <canvas id="canvas" class="w-full h-full cursor-crosshair grid-bg"></canvas>
+        </div>
+    </div>
+
+    <!-- アプリケーションロジック -->
+    <script>
+        // キャンバスとコンテキストの初期化
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // グリッドサイズ（ピクセル）
+        const GRID_SIZE = 30;
+
+        // アプリケーション状態
+        let mode = 'draw'; // 'draw', 'select', 'diagonal'
+        let currentPoints = []; // 多角形作成途中の点配列 [{x, y}] (Grid座標)
+        let polygons = []; // 完成した多角形リスト
+        let selectedPolygonIndex = -1; // 選択中の多角形インデックス
+        let selectedVertexForDiagonal = null; // 対角線作成用選択済み頂点インデックス
+
+        // 履歴保存用 (最大5回)
+        let historyStack = [];
+        const MAX_HISTORY = 5;
+
+        // ドラッグ状態
+        let isDragging = false;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+
+        // UI要素
+        const modeDrawBtn = document.getElementById('mode-draw');
+        const modeSelectBtn = document.getElementById('mode-select');
+        const btnUndo = document.getElementById('btn-undo');
+        const btnClosePolygon = document.getElementById('btn-close-polygon');
+        const btnCancelDraw = document.getElementById('btn-cancel-draw');
+        const btnToggleDiagonal = document.getElementById('btn-toggle-diagonal');
+        const btnFlip = document.getElementById('btn-flip');
+        const btnDuplicate = document.getElementById('btn-duplicate');
+        const rotationSlider = document.getElementById('rotation-slider');
+        const rotationVal = document.getElementById('rotation-val');
+        const btnRotate90 = document.getElementById('btn-rotate-90');
+        const btnDeleteShape = document.getElementById('btn-delete-shape');
+        const btnClearAll = document.getElementById('btn-clear-all');
+        const statusBar = document.getElementById('status-bar');
+        const diagonalBanner = document.getElementById('diagonal-banner');
+        const btnCancelDiagonal = document.getElementById('btn-cancel-diagonal');
+
+        // 履歴を保存する関数
+        function saveState() {
+            const state = JSON.stringify(polygons);
+            if (historyStack.length >= MAX_HISTORY) {
+                historyStack.shift();
+            }
+            historyStack.push(state);
+            updateUndoButtonState();
+        }
+
+        // 元に戻す処理
+        function undo() {
+            if (historyStack.length === 0) return;
+            const previousState = historyStack.pop();
+            polygons = JSON.parse(previousState);
+            selectedPolygonIndex = -1;
+            selectedVertexForDiagonal = null;
+            updateUndoButtonState();
+            updateControlsUI();
+            draw();
+        }
+
+        function updateUndoButtonState() {
+            btnUndo.disabled = historyStack.length === 0;
+        }
+
+        btnUndo.addEventListener('click', undo);
+
+        // キャンバスサイズ自動設定
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            draw();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // カラーパレット (図形ごとに色を変える)
+        const COLORS = [
+            { fill: 'rgba(99, 102, 241, 0.35)', stroke: '#4f46e5' }, // Indigo
+            { fill: 'rgba(16, 185, 129, 0.35)', stroke: '#059669' }, // Emerald
+            { fill: 'rgba(245, 158, 11, 0.35)', stroke: '#d97706' }, // Amber
+            { fill: 'rgba(14, 165, 233, 0.35)', stroke: '#0284c7' }, // Sky
+            { fill: 'rgba(168, 85, 247, 0.35)', stroke: '#7e22ce' }, // Purple
+            { fill: 'rgba(244, 63, 94, 0.35)', stroke: '#e11d48' },  // Rose
+        ];
+
+        // 方眼（スナップ）座標への修正
+        function snapToGrid(val) {
+            return Math.round(val / GRID_SIZE);
+        }
+
+        function gridToPixel(gridVal) {
+            return gridVal * GRID_SIZE;
+        }
+
+        // モード変更処理
+        function setMode(newMode) {
+            mode = newMode;
+            if (mode === 'draw') {
+                modeDrawBtn.className = "flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold transition hover:bg-indigo-100";
+                modeSelectBtn.className = "flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold transition hover:bg-slate-50";
+                canvas.style.cursor = 'crosshair';
+                statusBar.textContent = "交点をクリックして頂点を追加してください。";
+                diagonalBanner.classList.add('hidden');
+            } else if (mode === 'select') {
+                modeSelectBtn.className = "flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold transition hover:bg-indigo-100";
+                modeDrawBtn.className = "flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold transition hover:bg-slate-50";
+                canvas.style.cursor = 'grab';
+                statusBar.textContent = "図形をクリックして選択・移動・回転できます。";
+                diagonalBanner.classList.add('hidden');
+                currentPoints = [];
+                updateCloseButtonState();
+            } else if (mode === 'diagonal') {
+                statusBar.textContent = "頂点を2つ選択して赤色の対角線を引いて分割します。";
+                diagonalBanner.classList.remove('hidden');
+                canvas.style.cursor = 'pointer';
+            }
+            draw();
+        }
+
+        modeDrawBtn.addEventListener('click', () => setMode('draw'));
+        modeSelectBtn.addEventListener('click', () => setMode('select'));
+
+        // 点の追加入力
+        function addPoint(gridX, gridY) {
+            if (currentPoints.length > 0) {
+                const last = currentPoints[currentPoints.length - 1];
+                if (last.x === gridX && last.y === gridY) return;
+            }
+
+            if (currentPoints.length >= 3) {
+                const first = currentPoints[0];
+                if (first.x === gridX && first.y === gridY) {
+                    closePolygon();
+                    return;
+                }
+            }
+
+            currentPoints.push({ x: gridX, y: gridY });
+            updateCloseButtonState();
+            draw();
+        }
+
+        function updateCloseButtonState() {
+            btnClosePolygon.disabled = currentPoints.length < 3;
+        }
+
+        // 多角形構築ヘルパー（絶対ワールド頂点座標配列からオブジェクト生成）
+        function createPolygonFromWorldPoints(points) {
+            let cx = 0, cy = 0;
+            points.forEach(p => { cx += p.x; cy += p.y; });
+            cx /= points.length;
+            cy /= points.length;
+
+            // グリッドに近しい中心点を整列
+            cx = Math.round(cx * 2) / 2;
+            cy = Math.round(cy * 2) / 2;
+
+            const localVertices = points.map(p => ({
+                x: Math.round((p.x - cx) * 1000) / 1000,
+                y: Math.round((p.y - cy) * 1000) / 1000
+            }));
+
+            const colorTheme = COLORS[polygons.length % COLORS.length];
+
+            return {
+                centerX: cx,
+                centerY: cy,
+                vertices: localVertices,
+                rotation: 0,
+                flipped: false,
+                color: colorTheme
+            };
+        }
+
+        // 多角形を閉じる
+        function closePolygon() {
+            if (currentPoints.length < 3) return;
+            saveState(); // 履歴保存
+            const newPolygon = createPolygonFromWorldPoints(currentPoints);
+            polygons.push(newPolygon);
+            selectedPolygonIndex = polygons.length - 1;
+            currentPoints = [];
+            updateCloseButtonState();
+            setMode('select');
+            updateControlsUI();
+            draw();
+        }
+
+        btnClosePolygon.addEventListener('click', closePolygon);
+        btnCancelDraw.addEventListener('click', () => {
+            currentPoints = [];
+            updateCloseButtonState();
+            draw();
+        });
+
+        // 多角形のワールド座標を取得（回転・反転考慮）
+        function getTransformedVertices(poly) {
+            const rad = (poly.rotation * Math.PI) / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+
+            return poly.vertices.map(v => {
+                let vx = poly.flipped ? -v.x : v.x;
+                let vy = v.y;
+
+                let rx = vx * cos - vy * sin;
+                let ry = vx * sin + vy * cos;
+
+                return {
+                    x: poly.centerX + rx,
+                    y: poly.centerY + ry
+                };
+            });
+        }
+
+        // 多角形内判定（レイキャスティング法）
+        function isPointInPolygon(point, worldVertices) {
+            let inside = false;
+            for (let i = 0, j = worldVertices.length - 1; i < worldVertices.length; j = i++) {
+                const xi = worldVertices[i].x, yi = worldVertices[i].y;
+                const xj = worldVertices[j].x, yj = worldVertices[j].y;
+
+                const intersect = ((yi > point.y) !== (yj > point.y)) &&
+                    (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        // 対角線による図形の分割処理
+        function splitPolygonByDiagonal(polyIndex, idx1, idx2) {
+            const origPoly = polygons[polyIndex];
+            const worldPts = getTransformedVertices(origPoly);
+            const n = worldPts.length;
+
+            if (idx1 === idx2) return;
+
+            // インデックス順の整理
+            let start = Math.min(idx1, idx2);
+            let end = Math.max(idx1, idx2);
+
+            // 隣り合う頂点の場合は分割不能
+            if (end - start === 1 || (start === 0 && end === n - 1)) {
+                return;
+            }
+
+            saveState(); // 分割前に状態を保存
+
+            // ループ1: start -> ... -> end -> start
+            const poly1Pts = [];
+            for (let i = start; i <= end; i++) {
+                poly1Pts.push({ x: worldPts[i].x, y: worldPts[i].y });
+            }
+
+            // ループ2: end -> ... -> n-1 -> 0 -> ... -> start -> end
+            const poly2Pts = [];
+            for (let i = end; i < n; i++) {
+                poly2Pts.push({ x: worldPts[i].x, y: worldPts[i].y });
+            }
+            for (let i = 0; i <= start; i++) {
+                poly2Pts.push({ x: worldPts[i].x, y: worldPts[i].y });
+            }
+
+            // 元の図形を削除し、新しい2つの分割図形を追加
+            polygons.splice(polyIndex, 1);
+            const newPoly1 = createPolygonFromWorldPoints(poly1Pts);
+            const newPoly2 = createPolygonFromWorldPoints(poly2Pts);
+
+            polygons.push(newPoly1);
+            polygons.push(newPoly2);
+            selectedPolygonIndex = polygons.length - 1;
+        }
+
+        // コントロールUIの更新
+        function updateControlsUI() {
+            if (selectedPolygonIndex >= 0 && selectedPolygonIndex < polygons.length) {
+                const poly = polygons[selectedPolygonIndex];
+                rotationSlider.value = poly.rotation;
+                rotationVal.textContent = `${poly.rotation}°`;
+            } else {
+                rotationSlider.value = 0;
+                rotationVal.textContent = `0°`;
+            }
+        }
+
+        // 描画メインルーチン
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 方眼紙（グリッド）の描画（縦横の直線のみ）
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = '#e2e8f0';
+
+            for (let x = 0; x < canvas.width; x += GRID_SIZE) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += GRID_SIZE) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // 2. 完成済み多角形の描画
+            polygons.forEach((poly, index) => {
+                const worldPts = getTransformedVertices(poly);
+                const isSelected = (index === selectedPolygonIndex);
+
+                // 面・外枠
+                ctx.beginPath();
+                ctx.moveTo(gridToPixel(worldPts[0].x), gridToPixel(worldPts[0].y));
+                for (let i = 1; i < worldPts.length; i++) {
+                    ctx.lineTo(gridToPixel(worldPts[i].x), gridToPixel(worldPts[i].y));
+                }
+                ctx.closePath();
+
+                ctx.fillStyle = poly.color.fill;
+                ctx.fill();
+
+                ctx.lineWidth = isSelected ? 3 : 2;
+                ctx.strokeStyle = isSelected ? '#3b82f6' : poly.color.stroke;
+                ctx.stroke();
+
+                // 頂点の描画（グリッド吸着位置）
+                worldPts.forEach((pt, vIndex) => {
+                    ctx.beginPath();
+                    ctx.arc(gridToPixel(pt.x), gridToPixel(pt.y), isSelected ? 6 : 4, 0, Math.PI * 2);
+                    
+                    if (isSelected && mode === 'diagonal' && selectedVertexForDiagonal === vIndex) {
+                        ctx.fillStyle = '#ef4444'; // 対角線選択1番目の頂点は赤色
+                    } else {
+                        ctx.fillStyle = isSelected ? '#1d4ed8' : poly.color.stroke;
+                    }
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                });
+            });
+
+            // 3. 対角線引きモード中の接続線（赤の破線プレビュー）
+            if (mode === 'diagonal' && selectedPolygonIndex !== -1 && selectedVertexForDiagonal !== null) {
+                const poly = polygons[selectedPolygonIndex];
+                const worldPts = getTransformedVertices(poly);
+                const startPt = worldPts[selectedVertexForDiagonal];
+
+                ctx.beginPath();
+                ctx.setLineDash([6, 4]);
+                ctx.arc(gridToPixel(startPt.x), gridToPixel(startPt.y), 8, 0, Math.PI * 2);
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // 4. 作成中多角形の描画
+            if (currentPoints.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(gridToPixel(currentPoints[0].x), gridToPixel(currentPoints[0].y));
+                for (let i = 1; i < currentPoints.length; i++) {
+                    ctx.lineTo(gridToPixel(currentPoints[i].x), gridToPixel(currentPoints[i].y));
+                }
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#6366f1';
+                ctx.stroke();
+
+                currentPoints.forEach((pt, idx) => {
+                    ctx.beginPath();
+                    ctx.arc(gridToPixel(pt.x), gridToPixel(pt.y), 5, 0, Math.PI * 2);
+                    ctx.fillStyle = idx === 0 ? '#10b981' : '#6366f1';
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                });
+            }
+        }
+
+        // マウス／タッチ座標変換
+        function getCanvasGridPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+            return {
+                gridX: snapToGrid(x),
+                gridY: snapToGrid(y),
+                rawX: x / GRID_SIZE,
+                rawY: y / GRID_SIZE
+            };
+        }
+
+        // イベントリスナー
+        canvas.addEventListener('pointerdown', (e) => {
+            const pos = getCanvasGridPos(e);
+
+            if (mode === 'draw') {
+                addPoint(pos.gridX, pos.gridY);
+            } 
+            else if (mode === 'select') {
+                let clickedIndex = -1;
+                for (let i = polygons.length - 1; i >= 0; i--) {
+                    const worldPts = getTransformedVertices(polygons[i]);
+                    if (isPointInPolygon({ x: pos.rawX, y: pos.rawY }, worldPts)) {
+                        clickedIndex = i;
+                        break;
+                    }
+                }
+
+                if (clickedIndex !== -1) {
+                    selectedPolygonIndex = clickedIndex;
+                    saveState(); // 移動開始前に状態保存
+                    isDragging = true;
+                    dragOffsetX = pos.rawX - polygons[selectedPolygonIndex].centerX;
+                    dragOffsetY = pos.rawY - polygons[selectedPolygonIndex].centerY;
+                    updateControlsUI();
+                } else {
+                    selectedPolygonIndex = -1;
+                }
+                draw();
+            } 
+            else if (mode === 'diagonal') {
+                if (selectedPolygonIndex === -1) return;
+                const poly = polygons[selectedPolygonIndex];
+                const worldPts = getTransformedVertices(poly);
+
+                let clickedVertexIndex = -1;
+                worldPts.forEach((pt, idx) => {
+                    const dist = Math.hypot(pt.x - pos.rawX, pt.y - pos.rawY);
+                    if (dist < 0.6) {
+                        clickedVertexIndex = idx;
+                    }
+                });
+
+                if (clickedVertexIndex !== -1) {
+                    if (selectedVertexForDiagonal === null) {
+                        selectedVertexForDiagonal = clickedVertexIndex;
+                    } else {
+                        if (selectedVertexForDiagonal !== clickedVertexIndex) {
+                            // 対角線を引いて図形を分割！
+                            splitPolygonByDiagonal(selectedPolygonIndex, selectedVertexForDiagonal, clickedVertexIndex);
+                        }
+                        selectedVertexForDiagonal = null;
+                        setMode('select');
+                    }
+                    draw();
+                }
+            }
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (isDragging && selectedPolygonIndex !== -1 && mode === 'select') {
+                const pos = getCanvasGridPos(e);
+                const poly = polygons[selectedPolygonIndex];
+                
+                // 頂点が常にグリッドに整列（スナップ）するように移動計算
+                const targetCenterX = pos.rawX - dragOffsetX;
+                const targetCenterY = pos.rawY - dragOffsetY;
+
+                // スナップ処理
+                poly.centerX = Math.round(targetCenterX * 2) / 2;
+                poly.centerY = Math.round(targetCenterY * 2) / 2;
+                draw();
+            }
+        });
+
+        canvas.addEventListener('pointerup', () => {
+            if (isDragging && selectedPolygonIndex !== -1) {
+                const poly = polygons[selectedPolygonIndex];
+                // ドロップ時にしっかりとスナップ固定
+                poly.centerX = Math.round(poly.centerX * 2) / 2;
+                poly.centerY = Math.round(poly.centerY * 2) / 2;
+                isDragging = false;
+                draw();
+            }
+        });
+
+        // ボタン・コントロールのバインド
+
+        btnToggleDiagonal.addEventListener('click', () => {
+            if (selectedPolygonIndex === -1) {
+                alert("分割する図形をまずクリックして選択してください。");
+                return;
+            }
+            selectedVertexForDiagonal = null;
+            setMode('diagonal');
+        });
+
+        btnCancelDiagonal.addEventListener('click', () => {
+            selectedVertexForDiagonal = null;
+            setMode('select');
+        });
+
+        rotationSlider.addEventListener('input', (e) => {
+            if (selectedPolygonIndex !== -1) {
+                polygons[selectedPolygonIndex].rotation = parseInt(e.target.value);
+                rotationVal.textContent = `${e.target.value}°`;
+                draw();
+            }
+        });
+
+        btnRotate90.addEventListener('click', () => {
+            if (selectedPolygonIndex !== -1) {
+                saveState();
+                const poly = polygons[selectedPolygonIndex];
+                poly.rotation = (poly.rotation + 90) % 360;
+                rotationSlider.value = poly.rotation;
+                rotationVal.textContent = `${poly.rotation}°`;
+                draw();
+            }
+        });
+
+        btnFlip.addEventListener('click', () => {
+            if (selectedPolygonIndex !== -1) {
+                saveState();
+                polygons[selectedPolygonIndex].flipped = !polygons[selectedPolygonIndex].flipped;
+                draw();
+            }
+        });
+
+        btnDuplicate.addEventListener('click', () => {
+            if (selectedPolygonIndex !== -1) {
+                saveState();
+                const poly = polygons[selectedPolygonIndex];
+                const clone = JSON.parse(JSON.stringify(poly));
+                clone.centerX += 2;
+                clone.centerY += 2;
+                clone.color = COLORS[polygons.length % COLORS.length];
+                polygons.push(clone);
+                selectedPolygonIndex = polygons.length - 1;
+                updateControlsUI();
+                draw();
+            }
+        });
+
+        btnDeleteShape.addEventListener('click', () => {
+            if (selectedPolygonIndex !== -1) {
+                saveState();
+                polygons.splice(selectedPolygonIndex, 1);
+                selectedPolygonIndex = -1;
+                draw();
+            }
+        });
+
+        btnClearAll.addEventListener('click', () => {
+            if (polygons.length > 0 || currentPoints.length > 0) {
+                saveState();
+                polygons = [];
+                currentPoints = [];
+                selectedPolygonIndex = -1;
+                updateCloseButtonState();
+                draw();
+            }
+        });
+
+        window.onload = () => {
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
