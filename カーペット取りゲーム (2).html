@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>カーペット取りゲーム</title>
+<style>
+:root{--bg:#f6f3ea;--fg:#2b2a26;--card:#fffdf7;--line:#d8d2bf;--tile:#b9cf86;--tile2:#9db86a;--accent:#d9534f;--btn:#2f6f4f;--btnfg:#fff;--s:min(20vw,84px);--g:4px;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1f1a;--fg:#ece9de;--card:#2a2c25;--line:#454838;--tile:#6f8a45;--tile2:#587235;--btn:#4f9c74;--btnfg:#10140f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d1f1a;--fg:#ece9de;--card:#2a2c25;--line:#454838;--tile:#6f8a45;--tile2:#587235;--btn:#4f9c74;--btnfg:#10140f;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;text-align:center}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:1.3rem;margin:8px 0}
+.hud{display:flex;justify-content:space-around;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px;font-size:1rem}
+.hud b{font-size:1.4rem}
+.wrap{position:relative;display:inline-block;min-width:min(88vw,340px);box-sizing:border-box;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+#board{margin:0 auto;position:relative;width:calc(var(--cols)*(var(--s) + var(--g)) - var(--g));height:calc(var(--rows)*(var(--s) + var(--g)) - var(--g));display:grid;grid-template-columns:repeat(var(--cols),var(--s));grid-auto-rows:var(--s);gap:var(--g);touch-action:manipulation}
+.tile{border:0;border-radius:6px;background:repeating-linear-gradient(90deg,var(--tile),var(--tile) 8px,var(--tile2) 8px,var(--tile2) 10px);cursor:pointer;transition:transform .25s,opacity .25s;padding:0}
+.tile.gone{transform:scale(.2);opacity:0;pointer-events:none}
+.p{position:absolute;width:var(--s);height:var(--s);left:calc(var(--c)*(var(--s) + var(--g)));top:calc(var(--r)*(var(--s) + var(--g)));display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)*.6);pointer-events:none;transition:left .5s ease-in-out,top .5s ease-in-out;z-index:2;transform:translate(var(--dx,0px),var(--dy,0px))}
+.p.hit{animation:sh .3s 3;filter:drop-shadow(0 0 8px var(--accent))}
+@keyframes sh{50%{transform:scale(1.35) rotate(12deg)}}
+.ov{position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:5;padding:12px}
+.ov[hidden]{display:none}
+.ov h2{margin:0;font-size:1.3rem}
+button.go{white-space:nowrap;flex:none;background:var(--btn);color:var(--btnfg);border:0;border-radius:10px;padding:12px 24px;font-size:1.05rem;cursor:pointer}
+table{border-collapse:collapse;font-size:.95rem;margin:4px auto}
+td,th{border:1px solid var(--line);padding:4px 10px}
+.hint{font-size:.85rem;opacity:.75;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>🟩 カーペット取りゲーム</h1>
+<div class="hud"><div>面 <b id="hs">1</b>/3</div><div>この面 <b id="hc">0</b>枚</div><div>合計 <b id="ht">0</b>枚</div><div>残り <b id="tm">20</b>秒</div></div>
+<div class="wrap">
+<div id="board"></div>
+<div class="ov" id="ov"></div>
+</div>
+<div class="hint">カーペットをタップして取ろう。人がのっているカーペットを取ると、その面は終わりだよ。<br>1枚取るたびに、20秒以内に次の1枚を取らないと、その面は終わりだよ。</div>
+</main>
+<script>
+// 面の設定：c=横の枚数, r=縦の枚数, p=人数（ここを書き換えれば変更できます）
+const STAGES=[{c:4,r:4,p:8},{c:4,r:4,p:4},{c:3,r:4,p:4}];
+const MOVE_MS=700,LIMIT=20;
+const board=document.getElementById('board'),ov=document.getElementById('ov');
+let tick=null,deadline=0;
+let si=0,alive=[],people=[],count=0,total=0,playing=false,timer=null,cur=[],rounds=[];
+const $=id=>document.getElementById(id);
+
+function show(html){ov.innerHTML=html;ov.hidden=false}
+function start(){si=0;total=0;cur=[];ov.hidden=true;loadStage()}
+function resetClock(){
+  deadline=Date.now()+LIMIT*1000;clearInterval(tick);$('tm').textContent=LIMIT;
+  tick=setInterval(()=>{const left=Math.max(0,(deadline-Date.now())/1000);$('tm').textContent=Math.ceil(left);if(left<=0&&playing)end('時間切れ！⏰')},100);
+}
+function loadStage(play=true){
+  clearInterval(timer);clearInterval(tick);$('tm').textContent=LIMIT;
+  const st=STAGES[si],n=st.c*st.r;
+  board.innerHTML='';board.style.setProperty('--cols',st.c);board.style.setProperty('--rows',st.r);
+  alive=Array(n).fill(true);people=[];count=0;playing=play;
+  for(let i=0;i<n;i++){const t=document.createElement('button');t.className='tile';t.setAttribute('aria-label','カーペット');t.onclick=()=>tap(i);board.appendChild(t)}
+  for(let k=0;k<st.p;k++){const pos=Math.floor(Math.random()*n);const el=document.createElement('div');el.className='p';el.textContent='🧍';el.style.setProperty('--dx',(Math.random()*16-8)+'px');el.style.setProperty('--dy',(Math.random()*16-8)+'px');board.appendChild(el);const p={pos,last:-1,el,moving:false,to:pos};people.push(p);place(p)}
+  $('hs').textContent=si+1;upd();
+  if(!play)return;
+  timer=setInterval(moveAll,MOVE_MS);resetClock();
+}
+function place(p,idx=p.pos){const st=STAGES[si];p.el.style.setProperty('--c',idx%st.c);p.el.style.setProperty('--r',Math.floor(idx/st.c))}
+function nbrs(i){const st=STAGES[si],r=Math.floor(i/st.c),c=i%st.c,o=[];
+  [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dc,dr])=>{const nc=c+dc,nr=r+dr;if(nc>=0&&nc<st.c&&nr>=0&&nr<st.r){const j=nr*st.c+nc;if(alive[j])o.push(j)}});return o}
+function moveAll(){
+  people.forEach(p=>setTimeout(()=>{
+    if(!playing||p.moving)return;
+    let o=nbrs(p.pos);
+    const f=o.filter(j=>j!==p.last);if(f.length)o=f;
+    if(!o.length)return;
+    p.moving=true;p.to=o[Math.floor(Math.random()*o.length)];place(p,p.to);
+    setTimeout(()=>{
+      if(!playing)return;
+      p.moving=false;
+      let dest=p.to;
+      if(!alive[dest]){let c=nbrs(dest);if(!c.length&&alive[p.pos])c=[p.pos];if(!c.length)c=alive.map((a,j)=>a?j:-1).filter(j=>j>=0);dest=c.length?c[Math.floor(Math.random()*c.length)]:p.pos;place(p,dest)}
+      p.last=p.pos;p.pos=dest;
+    },520);
+  },Math.random()*250));
+}
+function upd(){$('hc').textContent=count;$('ht').textContent=total+count}
+function tap(i){
+  if(!playing||!alive[i])return;
+  const hits=people.filter(p=>p.pos===i||(p.moving&&p.to===i));
+  if(hits.length){hits.forEach(h=>h.el.classList.add('hit'));end('ぶつかった！💥');return}
+  alive[i]=false;board.children[i].classList.add('gone');count++;upd();resetClock();
+  if(!alive.some(a=>a))end('ぜんぶ取れた！🎉');
+}
+function end(msg){
+  playing=false;clearInterval(timer);clearInterval(tick);total+=count;cur.push(count);upd();
+  setTimeout(()=>{
+    if(si<STAGES.length-1)show(`<h2>${msg}</h2><div>${si+1}面で取れた枚数：<b>${count}</b>枚</div><button class="go" id="nx">次の面へ</button>`),$('nx').onclick=()=>{ov.hidden=true;si++;loadStage()};
+    else finish(msg);
+  },900);
+}
+function finish(msg){
+  rounds.push(cur.slice());
+  const rows=rounds.map((r,i)=>`<tr><td>${i+1}回目</td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><b>${r[0]+r[1]+r[2]}</b></td></tr>`).join('');
+  show(`<h2>${msg}</h2><div>3面の合計：<b>${total}</b>枚</div>
+  <table><tr><th></th><th>1面</th><th>2面</th><th>3面</th><th>合計</th></tr>${rows}</table>
+  <button class="go" id="again">もう一度あそぶ</button>`);
+  $('again').onclick=start;
+}
+loadStage(false);
+show(`<h2>カーペット取りゲーム</h2><div>カーペットをたくさん取ろう！<br>人にぶつかったら終わり。<br>1枚取るたびに20秒以内に次を取ろう。</div><button class="go" id="st">スタート</button>`);
+$('st').onclick=start;
+</script>
+</body>
+</html>
