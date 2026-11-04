@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五角形作図・内角計算（内角修正版）</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap');
+        body { font-family: 'Noto Sans JP', sans-serif; }
+        canvas { touch-action: none; }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <main class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        
+        <!-- 左側：描写画面 -->
+        <div class="bg-white rounded-2xl shadow-xl p-4">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-bold text-slate-800">描写画面</h2>
+                <span class="text-xs text-indigo-600 font-bold bg-indigo-50 px-2 py-1 rounded-full">頂点をドラッグして変形</span>
+            </div>
+            
+            <div class="relative bg-slate-900 rounded-xl overflow-hidden shadow-inner w-full max-w-[320px] mx-auto aspect-square border border-slate-700">
+                <canvas id="polygonCanvas" class="absolute top-0 left-0 w-full h-full cursor-move"></canvas>
+                <div id="canvasPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 p-4 pointer-events-none transition-opacity duration-300">
+                    <i class="fa-solid fa-draw-polygon text-4xl mb-3 text-indigo-500"></i>
+                    <p class="text-sm font-medium">下のボタンを押してください</p>
+                </div>
+            </div>
+
+            <div class="mt-5">
+                <button id="drawBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold py-3 px-4 rounded-xl transition shadow-lg shadow-indigo-200 active:scale-95">
+                    <i class="fa-solid fa-plus mr-2"></i>五角形を描写する
+                </button>
+            </div>
+        </div>
+
+        <!-- 右側：角度表示と和 -->
+        <div class="flex flex-col gap-5">
+            
+            <div class="bg-white rounded-2xl shadow-xl p-5">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-chart-pie text-indigo-500"></i>各内角（整数）
+                </h2>
+
+                <div id="angleMetrics" class="space-y-2.5 opacity-30 pointer-events-none transition-opacity duration-300">
+                    <!-- 各頂点 A-E -->
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 text-sm">
+                        <div class="flex items-center gap-3">
+                            <span class="w-7 h-7 rounded-lg bg-red-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">A</span>
+                            <span class="font-medium text-slate-700">頂点 A</span>
+                        </div>
+                        <span id="angleA" class="font-mono font-bold text-xl text-slate-900">-</span>
+                    </div>
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 text-sm">
+                        <div class="flex items-center gap-3">
+                            <span class="w-7 h-7 rounded-lg bg-blue-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">B</span>
+                            <span class="font-medium text-slate-700">頂点 B</span>
+                        </div>
+                        <span id="angleB" class="font-mono font-bold text-xl text-slate-900">-</span>
+                    </div>
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 text-sm">
+                        <div class="flex items-center gap-3">
+                            <span class="w-7 h-7 rounded-lg bg-green-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">C</span>
+                            <span class="font-medium text-slate-700">頂点 C</span>
+                        </div>
+                        <span id="angleC" class="font-mono font-bold text-xl text-slate-900">-</span>
+                    </div>
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 text-sm">
+                        <div class="flex items-center gap-3">
+                            <span class="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">D</span>
+                            <span class="font-medium text-slate-700">頂点 D</span>
+                        </div>
+                        <span id="angleD" class="font-mono font-bold text-xl text-slate-900">-</span>
+                    </div>
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 text-sm">
+                        <div class="flex items-center gap-3">
+                            <span class="w-7 h-7 rounded-lg bg-purple-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">E</span>
+                            <span class="font-medium text-slate-700">頂点 E</span>
+                        </div>
+                        <span id="angleE" class="font-mono font-bold text-xl text-slate-900">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-indigo-950 rounded-2xl shadow-xl p-5 text-center">
+                <p class="text-xs text-indigo-300 font-bold tracking-widest mb-1">五角形の内角の和</p>
+                <div id="sumValue" class="text-5xl font-mono font-bold text-white mb-4">0°</div>
+                <button id="calcSumBtn" disabled class="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-bold py-3 px-4 rounded-xl transition active:scale-95 shadow-lg shadow-amber-900/50">
+                    和を計算する
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('polygonCanvas');
+        const ctx = canvas.getContext('2d');
+        const placeholder = document.getElementById('canvasPlaceholder');
+        const drawBtn = document.getElementById('drawBtn');
+        const calcSumBtn = document.getElementById('calcSumBtn');
+        const angleMetrics = document.getElementById('angleMetrics');
+        const sumValueDisp = document.getElementById('sumValue');
+
+        let vertices = [];
+        let isDragging = false;
+        let activeVertexIndex = -1;
+        // ネオン調のさらに明るく見えやすいカラー
+        const vertexColors = ['#FF3333', '#3388FF', '#33FF77', '#FFCC00', '#DD33FF'];
+        const vertexNames = ['A', 'B', 'C', 'D', 'E'];
+        const nodeRadius = 12;
+
+        function resizeCanvas() {
+            const size = canvas.parentElement.clientWidth;
+            canvas.width = size;
+            canvas.height = size;
+            draw();
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 五角形の初期化（形が毎回大きく変化するようランダム性を向上）
+        function createPentagon() {
+            placeholder.classList.add('opacity-0');
+            angleMetrics.style.opacity = '1';
+            angleMetrics.style.pointerEvents = 'auto';
+            calcSumBtn.removeAttribute('disabled');
+            sumValueDisp.textContent = "???";
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const baseRadius = canvas.width * 0.36;
+            vertices = [];
+
+            for (let i = 0; i < 5; i++) {
+                // 角度の基準値からの揺らぎ幅を大きく（最大約±18度）
+                const angleOffset = (Math.random() * 0.6 - 0.3);
+                const angle = -Math.PI/2 + (i * 2 * Math.PI / 5) + angleOffset;
+                
+                // 中心からの距離（半径）を基準値の45%〜110%の間で大きくばらつかせる
+                const randomRadius = baseRadius * (0.45 + Math.random() * 0.65);
+                
+                // キャンバスの外にはみ出さないように安全マージンを設ける
+                const pad = nodeRadius + 10;
+                let px = cx + randomRadius * Math.cos(angle);
+                let py = cy + randomRadius * Math.sin(angle);
+                
+                px = Math.max(pad, Math.min(canvas.width - pad, px));
+                py = Math.max(pad, Math.min(canvas.height - pad, py));
+
+                vertices.push({ x: px, y: py });
+            }
+            draw();
+        }
+
+        // 点が多角形の内側にあるかを判定する関数（レイキャスティング法）
+        function isPointInPolygon(p, polygon) {
+            let inside = false;
+            for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                const xi = polygon[i].x, yi = polygon[i].y;
+                const xj = polygon[j].x, yj = polygon[j].y;
+                
+                const intersect = ((yi > p.y) !== (yj > p.y))
+                    && (p.x < (xj - xi) * (p.y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        // 内角を正確に判定して、角度と描画パラメータを返す
+        function getCorrectInteriorAngles() {
+            if (vertices.length < 5) return { intAngles: [0,0,0,0,0], drawInfo: [] };
+
+            let rawAngles = [];
+            let drawInfo = [];
+
+            for (let i = 0; i < 5; i++) {
+                const prev = vertices[(i + 4) % 5];
+                const curr = vertices[i];
+                const next = vertices[(i + 1) % 5];
+                
+                // curr から prev, next へのベクトル
+                const v1 = { x: prev.x - curr.x, y: prev.y - curr.y };
+                const v2 = { x: next.x - curr.x, y: next.y - curr.y };
+
+                const ang1 = Math.atan2(v1.y, v1.x);
+                const ang2 = Math.atan2(v2.y, v2.x);
+
+                // 時計回り方向の角度差
+                let diff1 = ang2 - ang1;
+                while (diff1 < 0) diff1 += 2 * Math.PI;
+
+                // 反時計回り方向の角度差
+                let diff2 = 2 * Math.PI - diff1;
+
+                // それぞれの回転方向での中間角度
+                const mid1 = ang1 + diff1 / 2;
+                const mid2 = ang1 - diff2 / 2;
+
+                // 中間角度方向に少し（12px）進んだ点を作って、五角形の内側か判定
+                const testDist = 12;
+                const t1 = { x: curr.x + testDist * Math.cos(mid1), y: curr.y + testDist * Math.sin(mid1) };
+
+                let finalAngleRad, finalMidAngle, anticlockwise;
+
+                // テスト点が多角形の内側にある場合が、正しい「内角」
+                if (isPointInPolygon(t1, vertices)) {
+                    finalAngleRad = diff1;
+                    finalMidAngle = mid1;
+                    anticlockwise = false; // 時計回りに描画
+                } else {
+                    finalAngleRad = diff2;
+                    finalMidAngle = mid2;
+                    anticlockwise = true; // 反時計回りに描画
+                }
+
+                const angleDeg = finalAngleRad * (180 / Math.PI);
+                rawAngles.push(angleDeg);
+
+                drawInfo.push({
+                    startAng: ang1,
+                    endAng: anticlockwise ? ang1 - finalAngleRad : ang1 + finalAngleRad,
+                    anticlockwise: anticlockwise,
+                    midAng: finalMidAngle
+                });
+            }
+
+            // 四捨五入して整数にする
+            let intAngles = rawAngles.map(a => Math.round(a));
+            let currentSum = intAngles.reduce((s, a) => s + a, 0);
+            let diff = 540 - currentSum;
+            
+            // 最後の角度で微調整して、合計を「常にぴったり540度」にする
+            intAngles[4] += diff; 
+
+            return { intAngles, drawInfo };
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (vertices.length === 0) return;
+
+            // 五角形の内部の薄い塗りつぶし
+            ctx.beginPath();
+            ctx.moveTo(vertices[0].x, vertices[0].y);
+            vertices.forEach(v => ctx.lineTo(v.x, v.y));
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(99, 102, 241, 0.08)';
+            ctx.fill();
+            
+            // 辺
+            ctx.strokeStyle = '#818cf8';
+            ctx.lineWidth = 3;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // 内角の角度と描画情報の取得
+            const { intAngles, drawInfo } = getCorrectInteriorAngles();
+
+            // 各頂点の内角（扇形）とテキストの描画
+            vertices.forEach((v, i) => {
+                const info = drawInfo[i];
+                if (!info) return;
+
+                // 扇形（明るさを重視して不透明度を 0.75 [C0] にアップ）
+                ctx.beginPath();
+                ctx.moveTo(v.x, v.y);
+                ctx.arc(v.x, v.y, 35, info.startAng, info.endAng, info.anticlockwise);
+                ctx.closePath();
+                ctx.fillStyle = vertexColors[i] + 'C0'; 
+                ctx.fill();
+
+                // 角度テキスト（さらに見やすく外寄りに配置）
+                const textDist = 58;
+                const tx = v.x + Math.cos(info.midAng) * textDist;
+                const ty = v.y + Math.sin(info.midAng) * textDist;
+                
+                ctx.font = 'bold 14px monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // くっきり見えるように太い黒フチを付ける
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 4;
+                ctx.strokeText(intAngles[i] + '°', tx, ty);
+                
+                // 白文字で数値を描画
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillText(intAngles[i] + '°', tx, ty);
+
+                // 頂点ドット
+                ctx.beginPath();
+                ctx.arc(v.x, v.y, nodeRadius, 0, Math.PI * 2);
+                ctx.fillStyle = vertexColors[i];
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                
+                // 頂点ラベル (A, B, C, D, E) - 黄色(D)以外は白、Dは暗いグレーで視認性確保
+                ctx.fillStyle = (i === 3) ? '#1e293b' : '#FFFFFF';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(vertexNames[i], v.x, v.y);
+
+                // 右側のリストの数値を更新
+                document.getElementById('angle' + vertexNames[i]).textContent = intAngles[i] + '°';
+            });
+
+            // 合計値の更新
+            if (sumValueDisp.textContent !== "???" && sumValueDisp.textContent !== "0°") {
+                sumValueDisp.textContent = "540°";
+            }
+        }
+
+        // マウス・タッチ操作のハンドリング
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * (canvas.width / rect.width),
+                y: (clientY - rect.top) * (canvas.height / rect.height)
+            };
+        }
+
+        function startDrag(e) {
+            const pos = getPos(e);
+            vertices.forEach((v, i) => {
+                if (Math.hypot(v.x - pos.x, v.y - pos.y) < 25) {
+                    isDragging = true;
+                    activeVertexIndex = i;
+                }
+            });
+        }
+
+        function handleDrag(e) {
+            if (!isDragging) return;
+            const pos = getPos(e);
+            
+            const pad = nodeRadius + 5;
+            vertices[activeVertexIndex].x = Math.max(pad, Math.min(canvas.width - pad, pos.x));
+            vertices[activeVertexIndex].y = Math.max(pad, Math.min(canvas.height - pad, pos.y));
+            
+            draw();
+            e.preventDefault();
+        }
+
+        function endDrag() {
+            isDragging = false;
+            activeVertexIndex = -1;
+        }
+
+        // PC（マウス）
+        canvas.addEventListener('mousedown', startDrag);
+        window.addEventListener('mousemove', handleDrag);
+        window.addEventListener('mouseup', endDrag);
+
+        // モバイル（タッチ）
+        canvas.addEventListener('touchstart', startDrag, {passive: false});
+        canvas.addEventListener('touchmove', handleDrag, {passive: false});
+        canvas.addEventListener('touchend', endDrag);
+
+        drawBtn.addEventListener('click', createPentagon);
+        calcSumBtn.addEventListener('click', () => {
+            sumValueDisp.textContent = "540°";
+        });
+    </script>
+</body>
+</html>
